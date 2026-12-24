@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>העברת משימות לאפליקציה</title>
+<style>
+  body{font-family:system-ui,Arial,sans-serif;background:#2c1810;color:#fff8ee;margin:0;padding:24px;line-height:1.6}
+  .card{max-width:520px;margin:auto;background:#fff8ee;color:#2c1810;border-radius:18px;padding:22px}
+  button{display:block;width:100%;padding:14px;margin:12px 0;border:0;border-radius:12px;font-size:17px;font-weight:700;cursor:pointer}
+  .primary{background:#8b4513;color:#fff}
+  .secondary{background:#e8dcc8;color:#2c1810}
+  #status{font-weight:700}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>העברת המשימות לאפליקציה 📱</h1>
+  <p id="status">בודק מה שמור בדפדפן…</p>
+  <p>הדף הזה קורא את המשימות ששמורות בגרסת ה-PWA באותו דפדפן, ומעביר אותן לאפליקציית האנדרואיד החדשה. שום דבר לא נשלח לשרת.</p>
+  <button class="primary" id="transfer">העבר לאפליקציה</button>
+  <button class="secondary" id="copy">או: העתק נתונים ללוח</button>
+  <p>אם ההעברה הישירה לא נפתחת, העתק את הנתונים, פתח את האפליקציה החדשה, לחץ ⚙ ואז ״ייבוא משימות מהלוח״.</p>
+</div>
+<script>
+function collect() {
+  return {
+    tasks: localStorage.getItem('shabbat-tasks') || '[]',
+    checks: localStorage.getItem('shabbat-checks') || '{}',
+    notes: localStorage.getItem('shabbat-notes') || '{}',
+    history: localStorage.getItem('shabbat-history') || '[]'
+  };
+}
+function countTasks() {
+  try { return JSON.parse(collect().tasks).length; } catch (e) { return 0; }
+}
+document.getElementById('status').textContent =
+  'נמצאו ' + countTasks() + ' משימות שמורות בדפדפן הזה.';
+document.getElementById('transfer').addEventListener('click', function () {
+  var json = JSON.stringify(collect());
+  var b64 = btoa(unescape(encodeURIComponent(json)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  location.href = 'weeklytasks://import?data=' + b64;
+});
+document.getElementById('copy').addEventListener('click', function () {
+  var json = JSON.stringify(collect());
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(json).then(function () {
+      alert('הנתונים הועתקו ✓ עכשיו פתח את האפליקציה החדשה ולחץ ⚙ ← ייבוא משימות מהלוח');
+    });
+  } else {
+    prompt('העתק את הטקסט הזה:', json);
+  }
+});
+</script>
+</body>
+</html>
