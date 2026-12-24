@@ -10,7 +10,9 @@
   button{display:block;width:100%;padding:14px;margin:12px 0;border:0;border-radius:12px;font-size:17px;font-weight:700;cursor:pointer}
   .primary{background:#8b4513;color:#fff}
   .secondary{background:#e8dcc8;color:#2c1810}
+  button:disabled{opacity:.45;cursor:default}
   #status{font-weight:700}
+  #warn{display:none;background:#f7e3c3;border:1px solid #c9a84c;border-radius:10px;padding:10px 12px}
 </style>
 </head>
 <body>
@@ -18,9 +20,10 @@
   <h1>העברת המשימות לאפליקציה 📱</h1>
   <p id="status">בודק מה שמור בדפדפן…</p>
   <p>הדף הזה קורא את המשימות ששמורות בגרסת ה-PWA באותו דפדפן, ומעביר אותן לאפליקציית האנדרואיד החדשה. שום דבר לא נשלח לשרת.</p>
+  <p id="warn">⚠️ יש הרבה נתונים, וההעברה הישירה בקישור עלולה להיקטע. מומלץ להשתמש בכפתור ״העתק נתונים ללוח״ ואז לייבא מההגדרות (⚙) באפליקציה.</p>
   <button class="primary" id="transfer">העבר לאפליקציה</button>
   <button class="secondary" id="copy">או: העתק נתונים ללוח</button>
-  <p>אם ההעברה הישירה לא נפתחת, העתק את הנתונים, פתח את האפליקציה החדשה, לחץ ⚙ ואז ״ייבוא משימות מהלוח״.</p>
+  <p>אם ההעברה הישירה לא נפתחת, העתק את הנתונים, פתח את האפליקציה החדשה, לחץ ⚙ ואז ״ייבוא משימות מהלוח״. בסוף הייבוא האפליקציה תכתוב כמה משימות עברו בפועל — ודא שהמספר תואם למה שכתוב כאן למעלה.</p>
 </div>
 <script>
 function collect() {
@@ -31,27 +34,70 @@ function collect() {
     history: localStorage.getItem('shabbat-history') || '[]'
   };
 }
-function countTasks() {
-  try { return JSON.parse(collect().tasks).length; } catch (e) { return 0; }
+function countOf(text, isArray) {
+  try {
+    var parsed = JSON.parse(text);
+    return isArray ? parsed.length : Object.keys(parsed).length;
+  } catch (e) { return 0; }
 }
-document.getElementById('status').textContent =
-  'נמצאו ' + countTasks() + ' משימות שמורות בדפדפן הזה.';
-document.getElementById('transfer').addEventListener('click', function () {
+function encodePayload() {
   var json = JSON.stringify(collect());
-  var b64 = btoa(unescape(encodeURIComponent(json)))
+  return btoa(unescape(encodeURIComponent(json)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  location.href = 'weeklytasks://import?data=' + b64;
+}
+
+var data = collect();
+var taskCount = countOf(data.tasks, true);
+var checkCount = countOf(data.checks, false);
+var noteCount = countOf(data.notes, false);
+var historyCount = countOf(data.history, true);
+var encodedLength = encodePayload().length;
+
+document.getElementById('status').textContent = taskCount > 0
+  ? 'נמצאו ' + taskCount + ' משימות, ' + checkCount + ' סימונים, '
+    + noteCount + ' הערות ו-' + historyCount + ' שבועות בהיסטוריה, שמורים בדפדפן הזה.'
+  : 'לא נמצאו משימות בדפדפן הזה. ודא שפתחת את הדף באותו דפדפן שבו השתמשת ב-PWA.';
+
+var transferBtn = document.getElementById('transfer');
+var copyBtn = document.getElementById('copy');
+if (taskCount === 0) {
+  transferBtn.disabled = true;
+  copyBtn.disabled = true;
+}
+// Deep-link intents can be truncated when the payload is large; the
+// clipboard path has no such limit, so prefer it for big data.
+if (encodedLength > 28000) {
+  document.getElementById('warn').style.display = 'block';
+  copyBtn.className = 'primary';
+  transferBtn.className = 'secondary';
+}
+
+transferBtn.addEventListener('click', function () {
+  location.href = 'weeklytasks://import?data=' + encodePayload();
 });
-document.getElementById('copy').addEventListener('click', function () {
+copyBtn.addEventListener('click', function () {
   var json = JSON.stringify(collect());
+  function done() {
+    alert('הנתונים הועתקו ✓ (' + taskCount + ' משימות) עכשיו פתח את האפליקציה החדשה ולחץ ⚙ ← ייבוא משימות מהלוח');
+  }
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(json).then(function () {
-      alert('הנתונים הועתקו ✓ עכשיו פתח את האפליקציה החדשה ולחץ ⚙ ← ייבוא משימות מהלוח');
+    navigator.clipboard.writeText(json).then(done, function () {
+      fallbackCopy(json); done();
     });
   } else {
-    prompt('העתק את הטקסט הזה:', json);
+    fallbackCopy(json); done();
   }
 });
+function fallbackCopy(text) {
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+}
 </script>
 </body>
 </html>
